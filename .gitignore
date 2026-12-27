@@ -15,3 +15,7 @@
 !fonts/Fredoka-Bold.ttf
 !fonts/OFL.txt
 !render_hybrid.sh
+!lantern/engine.py
+!lantern/faces.py
+!lantern/timeline.json
+!lantern/faces/*.png
