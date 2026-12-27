@@ -13,7 +13,7 @@ OUT = os.path.join(ROOT, 'shots_test' if TEST else 'shots')
 
 # ---------------------------------------------------------------- shared helpers from the blue_nose engine
 src = open(os.path.join(BN, 'town2.py')).read().split('\n')
-FONT_PATH = os.environ.get('SN_FONT', '/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf')
+FONT_PATH = os.environ.get('SN_FONT', os.path.join(os.path.dirname(ROOT), 'fonts', 'Fredoka-Bold.ttf'))  # free (OFL), same on Mac and GitHub
 R = math.radians
 helpers = '\n'.join(src[14:113])        # scene reset, lin, M, box, prism, prim, poly, stroke, text, key
 exec(helpers)

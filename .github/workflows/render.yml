@@ -7,6 +7,7 @@ on:
       samples: {description: 'Eevee samples', default: '12'}
       pct: {description: 'Resolution % of 720x1280', default: '100'}
       chunk: {description: 'Frames per runner', default: '30'}
+      frames: {description: 'Optional frame range for a quick test, e.g. 1-2 (empty = whole shots)', default: ''}
 
 jobs:
   plan:
@@ -16,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: p
-        env: {PROJ: '${{ inputs.project }}', SEL: '${{ inputs.shots }}', CHUNK: '${{ inputs.chunk }}'}
+        env: {PROJ: '${{ inputs.project }}', SEL: '${{ inputs.shots }}', CHUNK: '${{ inputs.chunk }}', FR: '${{ inputs.frames }}'}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
@@ -32,6 +33,8 @@ jobs:
           for i in ids:
               s = tl[i - 1]; gap = (tl[i]['start'] - s['end']) if i < len(tl) else 0.5
               n = max(2, int(round((s['end'] - s['start'] + gap) * 30)))
+              if os.environ.get('FR'):
+                  fa, fb = (int(v) for v in os.environ['FR'].split('-')); jobs.append({'shot': i, 'a': fa, 'b': min(n, fb)}); continue
               jobs += [{'shot': i, 'a': a, 'b': min(n, a + C - 1)} for a in range(1, n + 1, C)]
           print('shots=' + json.dumps(jobs))
           PY
@@ -50,7 +53,7 @@ jobs:
       - name: System libraries (software OpenGL for Eevee)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 libxkbcommon0 libxi6 libxrender1 libxxf86vm1 libxfixes3 libsm6 fonts-comfortaa > /dev/null
+          sudo apt-get install -y -qq xvfb libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 libxkbcommon0 libxi6 libxrender1 libxxf86vm1 libxfixes3 libsm6 > /dev/null
       - name: Cache Blender
         id: cache
         uses: actions/cache@v4
@@ -65,7 +68,6 @@ jobs:
         env:
           SN_SAMPLES: ${{ inputs.samples }}
           BN_PCT: ${{ inputs.pct }}
-          SN_FONT: /usr/share/fonts/truetype/comfortaa/Comfortaa-Bold.ttf
           SN_FRAMES: ${{ matrix.job.a }}-${{ matrix.job.b }}
         run: |
           xvfb-run -a -s "-screen 0 1280x1024x24" ./blender/blender -b -P "${{ inputs.project }}/engine.py" -- ${{ matrix.job.shot }} force 2>&1 | grep -vE "DeprecationWarning|use_nodes" | tail -40

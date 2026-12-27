@@ -12,3 +12,6 @@
 !snail/faces.py
 !snail/timeline.json
 !snail/faces/*.png
+!fonts/Fredoka-Bold.ttf
+!fonts/OFL.txt
+!render_hybrid.sh
