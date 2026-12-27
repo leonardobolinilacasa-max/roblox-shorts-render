@@ -6,6 +6,7 @@ on:
       shots: {description: 'Shots: all, or e.g. 1,2,5-9', default: 'all'}
       samples: {description: 'Eevee samples', default: '12'}
       pct: {description: 'Resolution % of 720x1280', default: '100'}
+      chunk: {description: 'Frames per runner', default: '30'}
 
 jobs:
   plan:
@@ -15,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: p
-        env: {PROJ: '${{ inputs.project }}', SEL: '${{ inputs.shots }}'}
+        env: {PROJ: '${{ inputs.project }}', SEL: '${{ inputs.shots }}', CHUNK: '${{ inputs.chunk }}'}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
@@ -26,7 +27,13 @@ jobs:
           else:
               for part in sel.split(','):
                   a, _, b = part.partition('-'); ids += list(range(int(a), int(b or a) + 1))
-          print('shots=' + json.dumps(ids))
+          tl = json.load(open(os.path.join(os.environ['PROJ'], 'timeline.json'))); C = int(os.environ['CHUNK'])
+          jobs = []
+          for i in ids:
+              s = tl[i - 1]; gap = (tl[i]['start'] - s['end']) if i < len(tl) else 0.5
+              n = max(2, int(round((s['end'] - s['start'] + gap) * 30)))
+              jobs += [{'shot': i, 'a': a, 'b': min(n, a + C - 1)} for a in range(1, n + 1, C)]
+          print('shots=' + json.dumps(jobs))
           PY
 
   render:
@@ -37,7 +44,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        shot: ${{ fromJson(needs.plan.outputs.shots) }}
+        job: ${{ fromJson(needs.plan.outputs.shots) }}
     steps:
       - uses: actions/checkout@v4
       - name: System libraries (software OpenGL for Eevee)
@@ -54,18 +61,19 @@ jobs:
           curl -sSL -o b.tar.xz https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz
           echo "78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec  b.tar.xz" | sha256sum -c -
           mkdir blender && tar -xf b.tar.xz -C blender --strip-components=1 && rm b.tar.xz
-      - name: Render shot ${{ matrix.shot }}
+      - name: Render shot ${{ matrix.job.shot }} frames ${{ matrix.job.a }}-${{ matrix.job.b }}
         env:
           SN_SAMPLES: ${{ inputs.samples }}
           BN_PCT: ${{ inputs.pct }}
           SN_FONT: /usr/share/fonts/truetype/comfortaa/Comfortaa-Bold.ttf
+          SN_FRAMES: ${{ matrix.job.a }}-${{ matrix.job.b }}
         run: |
-          xvfb-run -a -s "-screen 0 1280x1024x24" ./blender/blender -b -P "${{ inputs.project }}/engine.py" -- ${{ matrix.shot }} force 2>&1 | grep -vE "DeprecationWarning|use_nodes" | tail -40
-          d=$(printf "%s/shots/%02d" "${{ inputs.project }}" ${{ matrix.shot }})
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./blender/blender -b -P "${{ inputs.project }}/engine.py" -- ${{ matrix.job.shot }} force 2>&1 | grep -vE "DeprecationWarning|use_nodes" | tail -40
+          d=$(printf "%s/shots/%02d" "${{ inputs.project }}" ${{ matrix.job.shot }})
           ls "$d" | wc -l
           test -n "$(ls "$d"/*.jpg 2>/dev/null)"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ format('shot-{0}', matrix.shot) }}
+          name: ${{ format('shot-{0}-{1}', matrix.job.shot, matrix.job.a) }}
           path: ${{ inputs.project }}/shots/
           retention-days: 3

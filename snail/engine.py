@@ -1405,6 +1405,8 @@ if __name__ == '__main__' or True:
         if TEST:
             bd = sorted({0.0, 1.0} | {v for sp in EXTRA().get(sid, []) for v in sp[:2]})
             frames = sorted({max(1, min(n, int(n * (bd[i] + bd[i + 1]) / 2))) for i in range(len(bd) - 1)} | {2, n - 1})
+        elif os.environ.get('SN_FRAMES'):
+            fa, fb = (int(v) for v in os.environ['SN_FRAMES'].split('-')); frames = range(max(1, fa), min(n, fb) + 1)
         else: frames = range(1, n + 1)
         for f in frames:
             scene.frame_set(f); scene.render.filepath = os.path.join(d, f'{f:04d}.jpg'); bpy.ops.render.render(write_still=True)
