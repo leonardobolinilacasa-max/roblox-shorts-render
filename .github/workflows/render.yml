@@ -1,0 +1,71 @@
+name: Render shots
+on:
+  workflow_dispatch:
+    inputs:
+      project: {description: 'Project folder (engine.py + timeline.json)', default: 'snail'}
+      shots: {description: 'Shots: all, or e.g. 1,2,5-9', default: 'all'}
+      samples: {description: 'Eevee samples', default: '12'}
+      pct: {description: 'Resolution % of 720x1280', default: '100'}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shots: ${{ steps.p.outputs.shots }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env: {PROJ: '${{ inputs.project }}', SEL: '${{ inputs.shots }}'}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          n = len(json.load(open(os.path.join(os.environ['PROJ'], 'timeline.json'))))
+          sel = os.environ['SEL'].strip()
+          ids = []
+          if sel == 'all': ids = list(range(1, n + 1))
+          else:
+              for part in sel.split(','):
+                  a, _, b = part.partition('-'); ids += list(range(int(a), int(b or a) + 1))
+          print('shots=' + json.dumps(ids))
+          PY
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shot: ${{ fromJson(needs.plan.outputs.shots) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries (software OpenGL for Eevee)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 libxkbcommon0 libxi6 libxrender1 libxxf86vm1 libxfixes3 libsm6 fonts-comfortaa > /dev/null
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with: {path: blender, key: blender-5.2.3-linux}
+      - name: Download Blender 5.2.3 (official)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o b.tar.xz https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz
+          echo "78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec  b.tar.xz" | sha256sum -c -
+          mkdir blender && tar -xf b.tar.xz -C blender --strip-components=1 && rm b.tar.xz
+      - name: Render shot ${{ matrix.shot }}
+        env:
+          SN_SAMPLES: ${{ inputs.samples }}
+          BN_PCT: ${{ inputs.pct }}
+          SN_FONT: /usr/share/fonts/truetype/comfortaa/Comfortaa-Bold.ttf
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24" ./blender/blender -b -P "${{ inputs.project }}/engine.py" -- ${{ matrix.shot }} force 2>&1 | grep -vE "DeprecationWarning|use_nodes" | tail -40
+          d=$(printf "%s/shots/%02d" "${{ inputs.project }}" ${{ matrix.shot }})
+          ls "$d" | wc -l
+          test -n "$(ls "$d"/*.jpg 2>/dev/null)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ format('shot-{0}', matrix.shot) }}
+          path: ${{ inputs.project }}/shots/
+          retention-days: 3

@@ -1,0 +1,14 @@
+# whitelist: only the 3D render code goes to GitHub (no voices, music, videos, keys)
+*
+!*/
+!.gitignore
+!README.md
+!gh_render.sh
+!.github/workflows/render.yml
+!blue_nose/town2.py
+!blue_nose/v2_chars.py
+!blue_nose/v2_world.py
+!snail/engine.py
+!snail/faces.py
+!snail/timeline.json
+!snail/faces/*.png
